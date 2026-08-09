@@ -16,9 +16,11 @@ from database import (
     get_people,
     person_exists,
     get_attendance,
-    is_present_today
+    delete_person,
+    delete_attendance,
+    clear_all_attendance
 )
-from face_engine import (
+from face_engine import(
     load_models,
     detect_faces,
     get_embedding,
@@ -380,9 +382,40 @@ elif menu == "📸 Live Attendance":
 elif menu == "📋 Attendance Records":
     st.title("📋 Attendance Records")
     attendance = get_attendance()
-    if attendance:
+    if not attendance:
+        st.info("No attendance records found.")
+
+    else:
+        # =================================================
+        # SEARCH
+        # =================================================
+
+        search = st.text_input("🔎 Search Attendance",placeholder="Search by ID or name...")
+        search_text = search.lower().strip()
+        filtered_attendance = []
+        for row in attendance:
+            person_id = str(row[0]).lower()
+
+            name = str(row[1]).lower()
+
+            if (
+                search_text == ""
+                or search_text in person_id
+                or search_text in name
+            ):
+                filtered_attendance.append(row)
+
+        st.write(
+            f"Showing {len(filtered_attendance)} "
+            f"of {len(attendance)} records"
+        )
+
+        # =================================================
+        # TABLE
+        # =================================================
+
         df = pd.DataFrame(
-            attendance,
+            filtered_attendance,
             columns=[
                 "Person ID",
                 "Name",
@@ -391,22 +424,76 @@ elif menu == "📋 Attendance Records":
                 "Status"
             ]
         )
+
         st.dataframe(
             df,
             use_container_width=True,
             hide_index=True
         )
+
+        # =================================================
+        # DELETE INDIVIDUAL ATTENDANCE
+        # =================================================
+
+        st.divider()
+        st.subheader("🗑️ Delete Attendance")
+        if filtered_attendance:
+            options = []
+            for row in filtered_attendance:
+                options.append(
+                    f"{row[1]} | "
+                    f"{row[0]} | "
+                    f"{row[2]} | "
+                    f"{row[3]}"
+                )
+            selected = st.selectbox("Select attendance record",options)
+            selected_index = options.index(selected)
+            selected_record = (filtered_attendance[selected_index])
+            selected_person_id = (selected_record[0])
+            selected_date = (selected_record[2])
+            if st.button("🗑️ Delete Selected Attendance",type="secondary"):
+                delete_attendance(selected_person_id,selected_date)
+                st.success("Attendance deleted successfully.")
+                st.rerun()
+
+        # =================================================
+        # CLEAR ALL
+        # =================================================
+
+        st.divider()
+        st.subheader("⚠️ Danger Zone")
+        if st.button("🗑️ Delete ALL Attendance",type="secondary"):
+            st.session_state["confirm_clear_attendance"] = True
+
+        if st.session_state.get("confirm_clear_attendance",False):
+            st.error(
+                "This will permanently delete "
+                "ALL attendance records."
+            )
+            col1, col2 = st.columns(2)
+            with col1:
+                if st.button("⚠️ Yes, Delete Everything",type="primary"):
+                    clear_all_attendance()
+                    st.session_state["confirm_clear_attendance"] = False
+                    st.success("All attendance deleted.")
+                    st.rerun()
+            with col2:
+                if st.button("Cancel"):
+                    st.session_state["confirm_clear_attendance"] = False
+                    st.rerun()
+
+        # =================================================
+        # CSV DOWNLOAD
+        # =================================================
+
         csv = df.to_csv(index=False).encode("utf-8")
 
         st.download_button(
-            "⬇️ Download Attendance CSV",
+            "⬇️ Download CSV",
             csv,
             "attendance.csv",
             "text/csv"
         )
-    else:
-        st.info("No attendance records found.")
-
 
 # =====================================================
 # REGISTERED PEOPLE
@@ -415,28 +502,89 @@ elif menu == "📋 Attendance Records":
 elif menu == "👥 Registered People":
     st.title("👥 Registered People")
     people = get_people()
-    if people:
-        data = []
-        for row in people:
-            data.append([
-                row[1],
-                row[2],
-                row[3],
-                row[5]
-            ])
-        df = pd.DataFrame(
-            data,
-            columns=[
-                "Person ID",
-                "Name",
-                "Department",
-                "Registered At"
-            ]
-        )
-        st.dataframe(
-            df,
-            use_container_width=True,
-            hide_index=True
-        )
+    if not people:
+        st.info("No registered people found.")
     else:
-        st.info("No people registered.")
+        # =================================================
+        # SEARCH
+        # =================================================
+
+        search = st.text_input("🔎 Search Person",placeholder="Search by ID or name...")
+
+        # =================================================
+        # FILTER
+        # =================================================
+
+        filtered_people = []
+        for person in people:
+            person_id = str(person[1]).lower()
+            name = str(person[2]).lower()
+            search_text = search.lower().strip()
+            if (
+                search_text == ""
+                or search_text in person_id
+                or search_text in name
+            ):
+                filtered_people.append(person)
+        # =================================================
+        # RESULT COUNT
+        # =================================================
+
+        st.write(
+            f"Showing {len(filtered_people)} "
+            f"of {len(people)} users"
+        )
+
+        # =================================================
+        # USERS
+        # =================================================
+
+        for person in filtered_people:
+            person_id = person[1]
+            name = person[2]
+            department = person[3]
+            created_at = person[5]
+            with st.container(border=True):
+                col1, col2, col3, col4 = st.columns([2, 3, 2, 1])
+                with col1:
+                    st.write(f"**ID:** {person_id}")
+                with col2:
+                    st.write(f"**Name:** {name}")
+                with col3:
+                    st.write(
+                        f"**Department:** "
+                        f"{department}"
+                    )
+                with col4:
+                    delete_key = (f"delete_user_{person_id}")
+                    if st.button("🗑️ Delete",key=delete_key):
+                        st.session_state["confirm_delete_user"] = person_id
+
+                # =========================================
+                # CONFIRM DELETE
+                # =========================================
+
+                if (st.session_state.get("confirm_delete_user")== person_id):
+                    st.warning(
+                        f"⚠️ Are you sure you want "
+                        f"to delete {name} ({person_id})?"
+                    )
+                    st.write(
+                        "This will also delete "
+                        "all attendance records of this user."
+                    )
+                    confirm_col1, confirm_col2 = st.columns(2)
+                    with confirm_col1:
+                        if st.button(
+                            "✅ Yes, Delete",
+                            key=f"confirm_{person_id}",
+                            type="primary"
+                        ):
+                            delete_person(person_id)
+                            st.session_state["confirm_delete_user"] = None
+                            st.success(f"{name} deleted successfully.")
+                            st.rerun()
+                    with confirm_col2:
+                        if st.button("❌ Cancel",key=f"cancel_{person_id}"):
+                            st.session_state["confirm_delete_user"] = None
+                            st.rerun()

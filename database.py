@@ -1,26 +1,45 @@
 import sqlite3
 from datetime import datetime
-from config import (
-    DATA_DIR,
-    DATABASE_PATH
+from pathlib import Path
+
+
+# =====================================================
+# DATABASE PATH
+# =====================================================
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(
+    parents=True,
+    exist_ok=True
 )
+DATABASE_PATH = DATA_DIR / "attendance.db"
+
 
 # =====================================================
 # CONNECTION
 # =====================================================
 
 def get_connection():
-    DATA_DIR.mkdir(parents=True,exist_ok=True)
-    return sqlite3.connect(str(DATABASE_PATH),timeout=10)
+    conn = sqlite3.connect(
+        str(DATABASE_PATH),
+        check_same_thread=False
+    )
+    return conn
+
 
 # =====================================================
 # INITIALIZE DATABASE
 # =====================================================
 
 def init_database():
-    DATA_DIR.mkdir(parents=True,exist_ok=True)
     conn = get_connection()
     cursor = conn.cursor()
+
+    # ---------------------------------------------
+    # PEOPLE TABLE
+    # ---------------------------------------------
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS people (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,9 +47,14 @@ def init_database():
             name TEXT NOT NULL,
             department TEXT,
             embedding BLOB NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT
         )
     """)
+
+    # ---------------------------------------------
+    # ATTENDANCE TABLE
+    # ---------------------------------------------
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS attendance (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -38,15 +62,15 @@ def init_database():
             name TEXT NOT NULL,
             date TEXT NOT NULL,
             time TEXT NOT NULL,
-            status TEXT DEFAULT 'Present',
-            UNIQUE(person_id, date)
+            status TEXT NOT NULL
         )
     """)
     conn.commit()
     conn.close()
 
+
 # =====================================================
-# PERSON EXISTS
+# CHECK PERSON ID
 # =====================================================
 
 def person_exists(person_id):
@@ -56,11 +80,13 @@ def person_exists(person_id):
         SELECT id
         FROM people
         WHERE person_id = ?
-    """, (person_id,))
-
+    """, (
+        person_id,
+    ))
     result = cursor.fetchone()
     conn.close()
     return result is not None
+
 
 # =====================================================
 # ADD PERSON
@@ -69,6 +95,7 @@ def person_exists(person_id):
 def add_person(person_id,name,department,embedding):
     conn = get_connection()
     cursor = conn.cursor()
+    created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("""
         INSERT INTO people
         (
@@ -84,15 +111,14 @@ def add_person(person_id,name,department,embedding):
         name,
         department,
         embedding,
-        datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        created_at
     ))
     conn.commit()
     conn.close()
 
+
 # =====================================================
-# GET PEOPLE
+# GET ALL PEOPLE
 # =====================================================
 
 def get_people():
@@ -107,7 +133,7 @@ def get_people():
             embedding,
             created_at
         FROM people
-        ORDER BY name
+        ORDER BY id DESC
     """)
     rows = cursor.fetchall()
     conn.close()
@@ -115,11 +141,10 @@ def get_people():
 
 
 # =====================================================
-# IS PRESENT TODAY
+# CHECK TODAY ATTENDANCE
 # =====================================================
 
 def is_present_today(person_id):
-    from datetime import datetime
     today = datetime.now().strftime("%Y-%m-%d")
     conn = get_connection()
     cursor = conn.cursor()
@@ -136,17 +161,21 @@ def is_present_today(person_id):
     conn.close()
     return result is not None
 
+
 # =====================================================
 # MARK ATTENDANCE
 # =====================================================
 
-def mark_attendance(person_id, name):
-    from datetime import datetime
+def mark_attendance(person_id,name):
     now = datetime.now()
     today = now.strftime("%Y-%m-%d")
     current_time = now.strftime("%H:%M:%S")
     conn = get_connection()
     cursor = conn.cursor()
+
+    # ---------------------------------------------
+    # CHECK EXISTING ATTENDANCE
+    # ---------------------------------------------
 
     cursor.execute("""
         SELECT id
@@ -159,17 +188,17 @@ def mark_attendance(person_id, name):
     ))
     existing = cursor.fetchone()
 
-    # =========================================
+    # ---------------------------------------------
     # ALREADY PRESENT
-    # =========================================
+    # ---------------------------------------------
 
-    if existing:
+    if existing is not None:
         conn.close()
         return "EXISTING"
 
-    # =========================================
-    # FIRST TIME TODAY
-    # =========================================
+    # ---------------------------------------------
+    # NEW ATTENDANCE
+    # ---------------------------------------------
 
     cursor.execute("""
         INSERT INTO attendance
@@ -192,6 +221,7 @@ def mark_attendance(person_id, name):
     conn.close()
     return "NEW"
 
+
 # =====================================================
 # GET ATTENDANCE
 # =====================================================
@@ -212,3 +242,71 @@ def get_attendance():
     rows = cursor.fetchall()
     conn.close()
     return rows
+
+
+# =====================================================
+# DELETE PERSON
+# =====================================================
+
+def delete_person(person_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    # ---------------------------------------------
+    # DELETE ATTENDANCE FIRST
+    # ---------------------------------------------
+
+    cursor.execute("""
+        DELETE FROM attendance
+        WHERE person_id = ?
+    """, (
+        person_id,
+    ))
+
+    # ---------------------------------------------
+    # DELETE PERSON
+    # ---------------------------------------------
+
+    cursor.execute("""
+        DELETE FROM people
+        WHERE person_id = ?
+    """, (
+        person_id,
+    ))
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return deleted > 0
+
+# =====================================================
+# DELETE ONE ATTENDANCE
+# =====================================================
+
+def delete_attendance(person_id,date):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        DELETE FROM attendance
+        WHERE person_id = ?
+        AND date = ?
+    """, (
+        person_id,
+        date
+    ))
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return deleted > 0
+
+# =====================================================
+# DELETE ALL ATTENDANCE
+# =====================================================
+
+def clear_all_attendance():
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("""DELETE FROM attendance""")
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return deleted
