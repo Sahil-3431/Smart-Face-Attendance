@@ -79,7 +79,8 @@ menu = st.sidebar.radio(
     ]
 )
 st.sidebar.divider()
-st.sidebar.caption(f"Developed by {DEVELOPER_NAME}")
+st.sidebar.caption(f"Smart Face Recognition Attendance System — Automated,"
+                    "Secure & Real-Time Attendance Management.")
 
 # =====================================================
 # DASHBOARD
@@ -134,8 +135,8 @@ elif menu == "👤 Register Person":
     # =================================================
 
     with col1:
-        person_id = st.text_input("Person ID",placeholder="STU001")
-        name = st.text_input("Full Name",placeholder="Enter your Nmae")
+        person_id = st.text_input("Roll No.",placeholder="Enter Your Roll No.")
+        name = st.text_input("Full Name",placeholder="Enter your Name")
         department = st.text_input("Department",placeholder="Your Department")
 
     # =================================================
@@ -390,7 +391,7 @@ elif menu == "📋 Attendance Records":
         # SEARCH
         # =================================================
 
-        search = st.text_input("🔎 Search Attendance",placeholder="Search by ID or name...")
+        search = st.text_input("🔎 Search Attendance",placeholder="Search by Roll No or Name...")
         search_text = search.lower().strip()
         filtered_attendance = []
         for row in attendance:
@@ -509,7 +510,7 @@ elif menu == "👥 Registered People":
         # SEARCH
         # =================================================
 
-        search = st.text_input("🔎 Search Person",placeholder="Search by ID or name...")
+        search = st.text_input("🔎 Search Person",placeholder="Search by Roll No or Name...")
 
         # =================================================
         # FILTER

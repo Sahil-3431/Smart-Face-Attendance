@@ -1,6 +1,8 @@
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 
 # =====================================================
@@ -145,7 +147,7 @@ def get_people():
 # =====================================================
 
 def is_present_today(person_id):
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%Y-%m-%d")
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
@@ -167,7 +169,7 @@ def is_present_today(person_id):
 # =====================================================
 
 def mark_attendance(person_id,name):
-    now = datetime.now()
+    now = datetime.now(ZoneInfo("Asia/Kolkata"))
     today = now.strftime("%Y-%m-%d")
     current_time = now.strftime("%H:%M:%S")
     conn = get_connection()
